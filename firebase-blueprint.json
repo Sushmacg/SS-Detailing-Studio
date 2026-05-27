@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile containing roles and contact details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "User UID matching Firebase Auth" },
+        "name": { "type": "string", "description": "Full name" },
+        "email": { "type": "string", "format": "email", "description": "Email address" },
+        "role": { "type": "string", "enum": ["admin", "customer"], "description": "User role: admin for detailing shop staff, customer for car owners" },
+        "phone": { "type": "string", "description": "Contact phone number" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp" }
+      },
+      "required": ["id", "name", "email", "role"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "A booking for detailing services",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique booking ID" },
+        "customerId": { "type": "string", "description": "ID of the customer" },
+        "customerName": { "type": "string", "description": "Name of the customer" },
+        "customerEmail": { "type": "string", "format": "email", "description": "Email of the customer" },
+        "customerPhone": { "type": "string", "description": "Phone of the customer" },
+        "carMake": { "type": "string", "description": "Car manufacturer, e.g. BMW" },
+        "carModel": { "type": "string", "description": "Car model, e.g. M4" },
+        "carYear": { "type": "number", "description": "Year of manufacture" },
+        "licensePlate": { "type": "string", "description": "License plate number" },
+        "serviceType": { "type": "string", "enum": ["PPF", "Car Wash", "Detailing", "Ceramic Coating", "Window Tinting", "Other"], "description": "Type of service requested" },
+        "appointmentDate": { "type": "string", "format": "date-time", "description": "Scheduled appointment time" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "completed", "cancelled"], "description": "Current appointment status" },
+        "price": { "type": "number", "description": "Estimated or quoted price" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "paid", "refunded"], "description": "Payment status" },
+        "notes": { "type": "string", "description": "Special requests or conditions from customer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["id", "customerId", "customerName", "customerEmail", "customerPhone", "carMake", "carModel", "serviceType", "appointmentDate", "status", "price"]
+    },
+    "ServiceRecord": {
+      "title": "ServiceRecord",
+      "description": "Historical record of car services completed",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique history record ID" },
+        "customerId": { "type": "string", "description": "UID of customer" },
+        "customerName": { "type": "string", "description": "Name of customer" },
+        "customerPhone": { "type": "string", "description": "Phone number of customer" },
+        "customerEmail": { "type": "string", "format": "email", "description": "Email details" },
+        "carMake": { "type": "string", "description": "Car brand" },
+        "carModel": { "type": "string", "description": "Car Model" },
+        "carYear": { "type": "number" },
+        "licensePlate": { "type": "string" },
+        "serviceType": { "type": "string", "enum": ["PPF", "Car Wash", "Detailing", "Ceramic Coating", "Window Tinting", "Other"] },
+        "completedDate": { "type": "string", "format": "date-time", "description": "Date service was completed" },
+        "price": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "refunded"] },
+        "notes": { "type": "string", "description": "Staff checklist, parts used, or comments" },
+        "technician": { "type": "string", "description": "Who conducted the service" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "customerName", "carMake", "carModel", "serviceType", "completedDate", "price", "paymentStatus"]
+    },
+    "Inventory": {
+      "title": "Inventory",
+      "description": "Supplies and materials tracker",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "Inventory item name, e.g. Stealth PPF Roll 60 inch" },
+        "category": { "type": "string", "enum": ["PPF", "Chemicals", "Microfibers", "Equipment", "Accessories"] },
+        "quantity": { "type": "number", "description": "Current stock quantity" },
+        "minQuantity": { "type": "number", "description": "Alert threshold for restocking" },
+        "unit": { "type": "string", "description": "Unit of measurement (e.g., rolls, ltr, pcs)" },
+        "pricePerUnit": { "type": "number" },
+        "lastRestockedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "quantity", "minQuantity", "unit", "pricePerUnit"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time system or booking notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["booking", "inventory", "payment", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "message", "type", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profile collection"
+    },
+    "appointments/{appointmentId}": {
+      "schema": "Appointment",
+      "description": "Detailing work appointments/bookings path"
+    },
+    "serviceRecords/{recordId}": {
+      "schema": "ServiceRecord",
+      "description": "Historical service logs and details for customers"
+    },
+    "inventory/{itemId}": {
+      "schema": "Inventory",
+      "description": "Shop inventory records"
+    },
+    "notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "App notification tray"
+    }
+  }
+}

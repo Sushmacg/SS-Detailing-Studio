@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net - Deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- PHASE 3: HELPER PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.email == "sushmacg07@gmail.com");
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "sushmacg07@gmail.com" ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    // User Validator
+    function isValidUser(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 150 &&
+             (data.role == "admin" || data.role == "customer");
+    }
+
+    // Appointment Validator
+    function isValidAppointment(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.customerId is string && data.customerId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() <= 100 &&
+             data.customerEmail is string && data.customerEmail.size() <= 150 &&
+             data.customerPhone is string && data.customerPhone.size() <= 30 &&
+             data.carMake is string && data.carMake.size() <= 50 &&
+             data.carModel is string && data.carModel.size() <= 50 &&
+             data.price is number && data.price >= 0 &&
+             (data.status == "pending" || data.status == "confirmed" || data.status == "completed" || data.status == "cancelled") &&
+             (data.serviceType == "PPF" || data.serviceType == "Car Wash" || data.serviceType == "Detailing" || data.serviceType == "Ceramic Coating" || data.serviceType == "Window Tinting" || data.serviceType == "Other");
+    }
+
+    // ServiceRecord Validator
+    function isValidServiceRecord(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.customerId is string && data.customerId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() <= 100 &&
+             data.carMake is string && data.carMake.size() <= 50 &&
+             data.carModel is string && data.carModel.size() <= 50 &&
+             data.price is number && data.price >= 0 &&
+             (data.paymentStatus == "paid" || data.paymentStatus == "refunded") &&
+             (data.serviceType == "PPF" || data.serviceType == "Car Wash" || data.serviceType == "Detailing" || data.serviceType == "Ceramic Coating" || data.serviceType == "Window Tinting" || data.serviceType == "Other");
+    }
+
+    // Inventory Validator
+    function isValidInventory(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.quantity is number && data.quantity >= 0 &&
+             data.minQuantity is number && data.minQuantity >= 0 &&
+             data.unit is string && data.unit.size() <= 20 &&
+             data.pricePerUnit is number && data.pricePerUnit >= 0 &&
+             (data.category == "PPF" || data.category == "Chemicals" || data.category == "Microfibers" || data.category == "Equipment" || data.category == "Accessories");
+    }
+
+    // Notification Validator
+    function isValidNotification(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.message is string && data.message.size() <= 500 &&
+             (data.type == "booking" || data.type == "inventory" || data.type == "payment" || data.type == "system") &&
+             data.read is bool;
+    }
+
+    // --- COLLECTION MATCHES ---
+
+    // Admin List Path
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin(); // Only admins can scan/list all users
+      
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming()) && (
+        incoming().role == "customer" ||
+        (incoming().role == "admin" && request.auth.token.email.toLowerCase() == "sushmacg07@gmail.com")
+      );
+      allow update: if isSignedIn() && (
+        isAdmin() || 
+        (isOwner(userId) && isValidUser(incoming()) && incoming().role == "customer" && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone']))
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Appointments collection
+    match /appointments/{appointmentId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidId(appointmentId) && isValidAppointment(incoming()) && (
+        isAdmin() || (incoming().customerId == request.auth.uid && incoming().status == "pending")
+      );
+      
+      allow update: if isSignedIn() && isValidId(appointmentId) && (
+        isAdmin() && isValidAppointment(incoming())
+        ||
+        (
+          !isAdmin() && 
+          existing().customerId == request.auth.uid && 
+          existing().status != "completed" && existing().status != "cancelled" &&
+          isValidAppointment(incoming()) &&
+          incoming().customerId == request.auth.uid &&
+          incoming().price == existing().price && // customers cannot alter service price
+          incoming().serviceType == existing().serviceType && // customers cannot alter selected service type
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'customerPhone', 'customerName', 'carMake', 'carModel', 'carYear', 'licensePlate', 'appointmentDate', 'notes']) &&
+          (incoming().status == "cancelled" || incoming().status == existing().status) // customers can only self-cancel
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ServiceRecords collection
+    match /serviceRecords/{recordId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      
+      allow create: if isAdmin() && isValidId(recordId) && isValidServiceRecord(incoming());
+      allow update: if isAdmin() && isValidId(recordId) && isValidServiceRecord(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Inventory collection
+    match /inventory/{itemId} {
+      allow read: if isAdmin(); // Standard customer accounts have no business knowing detail inventory details
+      allow write: if isAdmin() && isValidId(itemId) && isValidInventory(incoming());
+    }
+
+    // Notifications collection
+    match /notifications/{notificationId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn(); // Allow clients to trigger notifications (e.g., booking alerts for admin dashboard)
+      allow update, delete: if isAdmin();
+    }
+  }
+}

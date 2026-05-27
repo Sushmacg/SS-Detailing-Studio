@@ -1,0 +1,8 @@
+{
+  "name": "SS Detailing Studio",
+  "description": "User friendly business dashboard for car PPF, car wash, and detailing services featuring booking management, service records search, real-time alerts, inventory control, automated invoice printing, secure payment processing, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
